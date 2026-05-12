@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LumenOS - Smart Light Control</title>
+    <meta name="theme-color" content="#10a340">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        /* === TU CSS INTACTO === */
+        :root {
+            --bg-color: #eef5ee;
+            --card-bg: #f9fbf9;
+            --text-main: #333;
+            --text-muted: #888;
+            --primary-green: #10a340;   
+            --danger-red: #ff4444;
+            --bulb-off: #e0e0e0;
+            --bulb-color: #ffdc3a; 
+            --brightness: 1;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            display: flex; justify-content: center; align-items: center;
+            min-height: 100vh; margin: 0; user-select: none;
+        }
+
+        .phone-container {
+            width: 360px; background-color: var(--bg-color);
+            border-radius: 30px; box-shadow: 0 15px 35px rgba(0,0,0,0.1);
+            overflow: hidden; padding: 20px; box-sizing: border-box; position: relative;
+        }
+
+        .offline-banner {
+            position: absolute; top: -50px; left: 0; width: 100%;
+            background-color: var(--danger-red); color: white;
+            text-align: center; font-size: 12px; font-weight: bold;
+            padding: 8px 0; z-index: 50; transition: top 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            box-shadow: 0 4px 10px rgba(255, 68, 68, 0.3);
+        }
+        body.is-offline .offline-banner { top: 0; }
+        body.is-offline .main-card { opacity: 0.6; filter: grayscale(80%); pointer-events: none; transition: all 0.4s ease; }
+
+        .header { display: flex; align-items: center; margin-bottom: 25px; margin-top: 10px; }
+        .logo-icon {
+            background-color: var(--primary-green); color: white; width: 40px; height: 40px;
+            border-radius: 10px; display: flex; justify-content: center; align-items: center;
+            font-size: 20px; margin-right: 15px; flex-shrink: 0;
+        }
+        .logo-text { flex-grow: 1; }
+        .logo-title { font-weight: bold; font-size: 18px; margin: 0; color: #111; }
+        .logo-subtitle { font-size: 10px; color: var(--text-muted); letter-spacing: 1px; margin: 0; }
+        
+        .top-controls { display: flex; gap: 10px; }
+        .icon-btn { font-size: 18px; cursor: pointer; transition: transform 0.2s; padding: 5px; border-radius: 8px; }
+        .icon-btn:active { transform: scale(0.9); }
+        #wifiToggle { color: var(--primary-green); }
+        body.is-offline #wifiToggle { color: var(--danger-red); opacity: 0.8; }
+
+        .main-card {
+            background-color: var(--card-bg); border-radius: 25px;
+            padding: 25px 20px; text-align: center; box-shadow: 0 5px 15px rgba(0,0,0,0.03); position: relative;
+        }
+        .room-title { font-size: 12px; font-weight: bold; color: var(--text-muted); letter-spacing: 2px; margin-bottom: 30px; }
+
+        .bulb-container {
+            position: relative; width: 180px; height: 180px; margin: 0 auto 30px;
+            display: flex; justify-content: center; align-items: center;
+        }
+        .rings {
+            position: absolute; width: 100%; height: 100%; border-radius: 50%;
+            border: 1px solid rgba(16, 163, 64, 0.2); transition: all 0.3s ease;
+        }
+        .bulb {
+            width: 100px; height: 100px; border-radius: 50%;
+            background-color: var(--bulb-off); z-index: 2;
+            display: flex; justify-content: center; align-items: center; transition: all 0.4s ease; position: relative;
+        }
+        .bulb svg { width: 35px; height: 35px; fill: none; stroke: var(--primary-green); stroke-width: 2; transition: all 0.4s ease; }
+
+        .status-indicator {
+            font-size: 14px; font-weight: 600; color: var(--text-muted);
+            margin-bottom: 20px; display: flex; justify-content: center; align-items: center; gap: 8px;
+        }
+        .status-dot { width: 10px; height: 10px; border-radius: 50%; background-color: var(--text-muted); transition: background-color 0.3s; }
+
+        .stats-row { display: flex; justify-content: space-between; margin-bottom: 20px; gap: 10px;}
+        .stat-box {
+            background-color: rgba(0,0,0,0.03); border-radius: 12px; padding: 10px; flex: 1; transition: background-color 0.2s;
+        }
+        .stat-label { font-size: 10px; color: var(--text-muted); margin-bottom: 5px; display: block; }
+        .stat-value { font-size: 13px; font-weight: bold; color: var(--text-main); }
+        .stat-value.green { color: var(--primary-green); }
+
+        #autoOffContainer { cursor: pointer; position: relative; }
+        #autoOffInput {
+            width: 40px; background: transparent; border: 1px solid var(--primary-green);
+            border-radius: 4px; color: var(--primary-green); font-weight: bold; text-align: center; display: none; font-size: 13px;
+        }
+        #autoOffInput::-webkit-outer-spin-button, #autoOffInput::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+        .editing #autoOffValue { display: none; }
+        .editing #autoOffInput { display: inline-block; }
+
+        .light-controls { display: flex; align-items: center; justify-content: space-between; margin-bottom: 25px; padding: 0 5px; gap: 15px; }
+        .color-btn-wrapper {
+            position: relative; width: 35px; height: 35px; border-radius: 50%;
+            background: conic-gradient(red, yellow, lime, aqua, blue, magenta, red);
+            box-shadow: 0 2px 8px rgba(0,0,0,0.15); cursor: pointer; flex-shrink: 0; border: 2px solid white;
+        }
+        .color-btn-wrapper input[type="color"] { position: absolute; opacity: 0; width: 100%; height: 100%; top: 0; left: 0; cursor: pointer; }
+        
+        .slider-container { flex-grow: 1; }
+        .slider {
+            -webkit-appearance: none; width: 100%; height: 6px; border-radius: 5px; background: #e0e0e0; outline: none; transition: opacity .2s; opacity: 0.5; pointer-events: none;
+        }
+        body.is-on .slider { opacity: 1; pointer-events: auto; }
+        .slider::-webkit-slider-thumb {
+            -webkit-appearance: none; appearance: none; width: 22px; height: 22px;
+            border-radius: 50%; background: var(--primary-green); cursor: pointer; box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+        }
+
+        .action-btn {
+            width: 100%; padding: 18px; border-radius: 15px; border: none; font-size: 16px;
+            font-weight: bold; cursor: pointer; transition: all 0.3s ease;
+            background-color: var(--primary-green); color: white; -webkit-tap-highlight-color: transparent;
+        }
+        .action-btn:active { transform: scale(0.97); }
+
+        body.is-on .bulb {
+            background: radial-gradient(circle, #ffffff 10%, var(--bulb-color) 80%);
+            box-shadow: 0 0 50px var(--bulb-color); filter: brightness(var(--brightness));
+        }
+        body.is-on .bulb svg { stroke: white; }
+        body.is-on .status-dot { background-color: var(--primary-green); }
+        body.is-on .status-text { color: var(--primary-green); }
+        body.is-on .action-btn { background-color: #e5ebe5; color: var(--text-main); }
+        body.is-on .room-title { color: var(--primary-green); }
+
+        .modal-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.5); border-radius: 30px; display: flex; justify-content: center; align-items: flex-end;
+            opacity: 0; pointer-events: none; transition: opacity 0.3s ease; z-index: 100;
+        }
+        .modal-overlay.active { opacity: 1; pointer-events: auto; }
+        .modal-content {
+            background: white; width: 100%; border-radius: 25px 25px 30px 30px; padding: 25px 20px; box-sizing: border-box; transform: translateY(100%); transition: transform 0.3s ease; max-height: 85%; overflow-y: auto;
+        }
+        .modal-overlay.active .modal-content { transform: translateY(0); }
+        .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;}
+        .modal-header h3 { margin: 0; font-size: 16px; color: #111; }
+        .close-modal { background: none; border: none; font-size: 20px; color: var(--text-muted); cursor: pointer; padding: 0;}
+        
+        .master-controls { display: flex; gap: 10px; margin-bottom: 15px; }
+        .btn-master {
+            flex: 1; padding: 12px; border-radius: 12px; border: none; font-weight: bold; font-size: 13px; cursor: pointer; transition: 0.2s;
+        }
+        .btn-master:active { transform: scale(0.95); }
+        .btn-master-on { background-color: #e5ebe5; color: var(--primary-green); }
+        .btn-master-off { background-color: #f0f0f0; color: #555; }
+
+        .room-list { list-style: none; padding: 0; margin: 0; }
+        .room-list li {
+            padding: 15px; border-radius: 12px; margin-bottom: 10px; background: #f5f5f5; color: var(--text-main); font-weight: 500;
+            font-size: 14px; cursor: pointer; transition: background 0.2s; display: flex; justify-content: space-between; align-items: center;
+        }
+        .room-list li.active-room { background: var(--primary-green); color: white; border: 2px solid var(--primary-green); }
+        
+        .room-badge { font-size: 10px; padding: 4px 8px; border-radius: 10px; font-weight: bold; letter-spacing: 1px; }
+        .badge-on { background-color: #10a340; color: white; box-shadow: 0 0 8px rgba(16, 163, 64, 0.4); }
+        .badge-off { background-color: #e0e0e0; color: #888; }
+        .room-list li.active-room .badge-on { background-color: white; color: var(--primary-green); }
+        .room-list li.active-room .badge-off { background-color: rgba(255,255,255,0.2); color: white; }
+
+        .analytics-summary { display: flex; justify-content: space-between; margin-bottom: 20px;}
+        .kpi-box { text-align: center; }
+        .kpi-value { font-size: 18px; font-weight: bold; color: var(--primary-green); display: block;}
+        .kpi-label { font-size: 10px; color: var(--text-muted); text-transform: uppercase;}
+        .chart-container { position: relative; height: 200px; width: 100%; }
+    </style>
+</head>
+<body>
+
+    <div class="phone-container">
+        <div class="offline-banner" id="offlineBanner">⚠️ Sin conexión con el ESP32</div>
+
+        <div class="header">
+            <div class="logo-icon">💡</div>
+            <div class="logo-text">
+                <h1 class="logo-title">LumenOS</h1>
+                <p class="logo-subtitle">PANEL ESP32</p>
+            </div>
+            
+            <div class="top-controls">
+                <div class="icon-btn" id="wifiToggle" title="Simular Caída de Red">📶</div>
+                <div class="icon-btn" id="openAnalyticsBtn" title="Dashboard de Energía">📊</div>
+                <div class="icon-btn" id="openRoomsBtn" title="Gestión de LEDs">⚙️</div>
+            </div>
+        </div>
+
+        <div class="main-card" id="mainCardUI">
+            <div class="room-title" id="currentRoomDisplay">CARGANDO...</div>
+
+            <div class="bulb-container">
+                <div class="rings"></div>
+                <div class="bulb" id="bulbVisual">
+                    <svg viewBox="0 0 24 24"><path d="M12 2v10M18.36 5.64a9 9 0 1 1-12.73 0" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </div>
+            </div>
+
+            <div class="status-indicator">
+                <div class="status-dot"></div>
+                <span id="statusText" class="status-text">APAGADO</span>
+            </div>
+
+            <div class="stats-row">
+                <div class="stat-box">
+                    <span class="stat-label">SESIÓN</span>
+                    <span class="stat-value green" id="sessionTime">-</span>
+                </div>
+                <div class="stat-box">
+                    <span class="stat-label">POTENCIA</span>
+                    <span class="stat-value green" id="powerValue">100%</span>
+                </div>
+                <div class="stat-box" id="autoOffContainer">
+                    <span class="stat-label">AUTO-OFF</span>
+                    <span class="stat-value green" id="autoOffValue">-</span>
+                    <input type="number" id="autoOffInput" min="1" placeholder="min">
+                </div>
+            </div>
+
+            <div class="light-controls">
+                <div class="color-btn-wrapper" title="Elegir Color">
+                    <input type="color" id="colorPicker" disabled> </div>
+                <div class="slider-container">
+                    <input type="range" min="10" max="100" class="slider" id="dimmerSlider" title="Ajustar Brillo">
+                </div>
+            </div>
+
+            <button class="action-btn" id="toggleBtn">Encender LED</button>
+        </div>
+
+        <div class="modal-overlay" id="roomModal">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h3>LEDs Conectados</h3>
+                    <button class="close-modal" onclick="document.getElementById('roomModal').classList.remove('active')">✕</button>
+                </div>
+                
+                <div class="master-controls">
+                    <button class="btn-master btn-master-on" id="btnMasterOn">💡 Encender Todo</button>
+                    <button class="btn-master btn-master-off" id="btnMasterOff">🌙 Apagar Todo</button>
+                </div>
+
+                <ul class="room-list" id="roomList">
+                    </ul>
+            </div>
+        </div>
+
+        <div class="modal-overlay" id="analyticsModal">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h3>Análisis de Consumo</h3>
+                    <button class="close-modal" onclick="document.getElementById('analyticsModal').classList.remove('active')">✕</button>
+                </div>
+                <div class="analytics-summary">
+                    <div class="kpi-box"><span class="kpi-value">ESP32</span><span class="kpi-label">Placa</span></div>
+                    <div class="kpi-box"><span class="kpi-value" style="color: #ff8800;">3 LEDs</span><span class="kpi-label">Conectados</span></div>
+                </div>
+                <div class="chart-container"><canvas id="consumptionChart"></canvas></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function vibrate() { if (navigator.vibrate) navigator.vibrate(40); }
+        function formatTime(totalSecs) {
+            if (totalSecs < 60) return `${totalSecs}s`;
+            return `${Math.floor(totalSecs/60)}m ${totalSecs%60}s`;
+        }
+        function formatTimer(totalSecs) {
+            return `${Math.floor(totalSecs/60)}:${(totalSecs%60).toString().padStart(2, '0')}`;
+        }
+
+        let isOnline = true;
+        let currentRoomIndex = 0; 
+
+        // ==========================================
+        // 1. CONFIGURACIÓN DE PINES DEL ESP32
+        // ==========================================
+        // Aquí conectamos la UI con los pines físicos que armamos en tu protoboard
+        const roomsData = [
+            { id: 0, pin: 26, name: "LED ROJO", label: "🔴 Pin 26 (Rojo)", isOn: false, brightness: 100, color: "#ff4444", sessionSeconds: 0, autoOffMins: 0, autoOffSecsLeft: 0 },
+            { id: 1, pin: 27, name: "LED AMARILLO", label: "🟡 Pin 27 (Amarillo)", isOn: false, brightness: 100, color: "#ffdc3a", sessionSeconds: 0, autoOffMins: 0, autoOffSecsLeft: 0 },
+            { id: 2, pin: 14, name: "LED VERDE", label: "🟢 Pin 14 (Verde)", isOn: false, brightness: 100, color: "#10a340", sessionSeconds: 0, autoOffMins: 0, autoOffSecsLeft: 0 }
+        ];
+
+        const body = document.body;
+        const currentRoomDisplay = document.getElementById('currentRoomDisplay');
+        const statusText = document.getElementById('statusText');
+        const sessionTime = document.getElementById('sessionTime');
+        const powerValue = document.getElementById('powerValue');
+        const autoOffValue = document.getElementById('autoOffValue');
+        const autoOffInput = document.getElementById('autoOffInput');
+        const toggleBtn = document.getElementById('toggleBtn');
+        const dimmerSlider = document.getElementById('dimmerSlider');
+        const colorPicker = document.getElementById('colorPicker');
+        const roomList = document.getElementById('roomList');
+
+        // Función para actualizar la UI según el estado de la conexión
+        function setOnlineStatus(newStatus) {
+            if (isOnline === newStatus) return; // No hacer nada si el estado no ha cambiado
+            isOnline = newStatus;
+            body.classList.toggle('is-offline', !isOnline);
+            document.getElementById('wifiToggle').innerText = isOnline ? "📶" : "❌";
+            if (!isOnline) {
+                document.getElementById('offlineBanner').innerText = '⚠️ Falló la conexión con el ESP32';
+            }
+        }
+
+        function loadRoomUI() {
+            const room = roomsData[currentRoomIndex];
+            currentRoomDisplay.innerText = room.name;
+            dimmerSlider.value = room.brightness;
+            colorPicker.value = room.color;
+            powerValue.innerText = `${room.brightness}%`;
+            document.documentElement.style.setProperty('--bulb-color', room.color);
+            document.documentElement.style.setProperty('--brightness', 0.3 + (room.brightness / 100) * 0.9);
+
+            if (room.isOn) {
+                body.classList.replace('is-off', 'is-on');
+                statusText.innerText = `ENCENDIDO`;
+                toggleBtn.innerText = 'Apagar LED';
+            } else {
+                body.classList.replace('is-on', 'is-off');
+                statusText.innerText = 'APAGADO';
+                toggleBtn.innerText = 'Encender LED';
+            }
+            updateDynamicStats();
+            renderRoomList(); 
+        }
+
+        function updateDynamicStats() {
+            const room = roomsData[currentRoomIndex];
+            sessionTime.innerText = room.isOn ? formatTime(room.sessionSeconds) : '-';
+            
+            if (room.autoOffSecsLeft > 0) {
+                autoOffValue.style.color = '#ff4444';
+                autoOffValue.innerText = formatTimer(room.autoOffSecsLeft);
+            } else {
+                autoOffValue.style.color = '';
+                autoOffValue.innerText = room.autoOffMins > 0 ? `${room.autoOffMins}m` : '-';
+            }
+        }
+
+        function renderRoomList() {
+            roomList.innerHTML = '';
+            roomsData.forEach((room, index) => {
+                const li = document.createElement('li');
+                if (index === currentRoomIndex) li.classList.add('active-room');
+                
+                const badgeClass = room.isOn ? 'badge-on' : 'badge-off';
+                const badgeText = room.isOn ? 'ON' : 'OFF';
+
+                li.innerHTML = `
+                    <span>${room.label}</span>
+                    <span class="room-badge ${badgeClass}">${badgeText}</span>
+                `;
+                
+                li.onclick = () => {
+                    currentRoomIndex = index;
+                    loadRoomUI();
+                    setTimeout(() => document.getElementById('roomModal').classList.remove('active'), 150);
+                    vibrate();
+                };
+                roomList.appendChild(li);
+            });
+        }
+
+        // ==========================================
+        // 2. LÓGICA DE CONTROL (PETICIONES AL ESP32)
+        // 2. LÓGICA DE CONTROL (PETICIONES A FIREBASE)
+        // ==========================================
+        const FIREBASE_URL = "https://iot-led-d37f3-default-rtdb.firebaseio.com/focos.json"; 
+        
+        function setLightState(state, roomIndex) {
+            vibrate();
+            const room = roomsData[roomIndex];
+            const estadoNumero = state ? 1 : 0;
+            
+            // Construimos el dato que le vamos a enviar a Firebase (Ej: {"26": 1})
+            const payload = {};
+            payload[room.pin] = estadoNumero;
+            
+            // Enviamos la orden a Firebase usando el método PATCH
+            fetch(FIREBASE_URL, {
+                method: 'PATCH',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify(payload)
+            })
+                .then(response => {
+                    if (!response.ok) throw new Error(`Error al guardar en Firebase: ${response.status}`);
+                    
+                    setOnlineStatus(true); 
+                    
+                    room.isOn = state;
+                    if (state) {
+                        room.sessionSeconds = 0; 
+                        if (room.autoOffMins > 0) room.autoOffSecsLeft = room.autoOffMins * 60;
+                    } else {
+                        room.autoOffSecsLeft = 0; 
+                    }
+                    if (roomIndex === currentRoomIndex) loadRoomUI();
+                    renderRoomList();
+                })
+                .catch(error => {
+                    console.error("Error al conectar con Firebase:", error);
+                    setOnlineStatus(false); 
+                });
+        }
+
+        toggleBtn.addEventListener('click', () => {
+            setLightState(!roomsData[currentRoomIndex].isOn, currentRoomIndex);
+        });
+
+        // Botones Maestros
+        document.getElementById('btnMasterOn').addEventListener('click', () => {
+            vibrate();
+            roomsData.forEach((r, idx) => { if (!r.isOn) setLightState(true, idx); });
+        });
+
+        document.getElementById('btnMasterOff').addEventListener('click', () => {
+            vibrate();
+            roomsData.forEach((r, idx) => { if (r.isOn) setLightState(false, idx); });
+        });
+
+        dimmerSlider.addEventListener('input', (e) => {
+            const room = roomsData[currentRoomIndex];
+            room.brightness = e.target.value;
+            if (room.isOn) loadRoomUI(); else powerValue.innerText = `${room.brightness}%`;
+        });
+
+        colorPicker.addEventListener('input', (e) => {
+            roomsData[currentRoomIndex].color = e.target.value;
+            if (roomsData[currentRoomIndex].isOn) loadRoomUI();
+        });
+
+        const autoOffContainer = document.getElementById('autoOffContainer');
+        autoOffContainer.addEventListener('click', (e) => {
+            if (e.target !== autoOffInput) {
+                autoOffContainer.classList.add('editing');
+                autoOffInput.value = roomsData[currentRoomIndex].autoOffMins > 0 ? roomsData[currentRoomIndex].autoOffMins : '';
+                autoOffInput.focus(); vibrate();
+            }
+        });
+
+        autoOffInput.addEventListener('blur', () => {
+            const val = parseInt(autoOffInput.value);
+            const room = roomsData[currentRoomIndex];
+            if (!isNaN(val) && val > 0) {
+                room.autoOffMins = val;
+                if (room.isOn) room.autoOffSecsLeft = val * 60;
+            } else {
+                room.autoOffMins = 0; room.autoOffSecsLeft = 0;
+            }
+            autoOffContainer.classList.remove('editing');
+            updateDynamicStats();
+        });
+
+        setInterval(() => {
+            if (!isOnline) return; 
+            let needsRefresh = false;
+
+            roomsData.forEach((room, idx) => {
+                if (room.isOn) {
+                    room.sessionSeconds++; 
+                    if (room.autoOffSecsLeft > 0) {
+                        room.autoOffSecsLeft--;
+                        if (room.autoOffSecsLeft <= 0) {
+                            setLightState(false, idx); // Reutilizamos la función para que le avise al ESP32 que se apagó
+                            if (idx === currentRoomIndex) needsRefresh = true;
+                        }
+                    }
+                }
+            });
+
+            if (needsRefresh) loadRoomUI(); 
+            updateDynamicStats(); 
+        }, 1000);
+
+        document.getElementById('wifiToggle').addEventListener('click', (e) => {
+            // Este botón ya no simula una caída de red.
+            // El estado de la conexión se detecta automáticamente al enviar un comando.
+            alert('El estado de la conexión (📶/❌) se actualiza automáticamente al intentar controlar un LED.');
+            vibrate();
+        });
+
+        document.getElementById('openRoomsBtn').addEventListener('click', () => {
+            renderRoomList(); 
+            document.getElementById('roomModal').classList.add('active'); vibrate();
+        });
+
+        let consumptionChartInstance = null;
+        document.getElementById('openAnalyticsBtn').addEventListener('click', () => {
+            document.getElementById('analyticsModal').classList.add('active'); vibrate();
+            const ctx = document.getElementById('consumptionChart').getContext('2d');
+            if (consumptionChartInstance) consumptionChartInstance.destroy();
+            consumptionChartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'],
+                    datasets: [{
+                        data: [120, 190, 80, 210, 160, 250, 200],
+                        borderColor: '#10a340', backgroundColor: 'rgba(16, 163, 64, 0.2)',
+                        borderWidth: 3, tension: 0.4, fill: true, pointRadius: 4
+                    }]
+                },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true }, x: { grid: { display: false } } } }
+            });
+        });
+
+        document.querySelectorAll('.modal-overlay').forEach(modal => {
+            modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.remove('active'); });
+        });
+
+        // Al iniciar, le decimos a la página que estamos apagados y cargamos la UI
+        body.classList.add('is-off');
+        loadRoomUI();
+
+    </script>
+</body>
+</html>
